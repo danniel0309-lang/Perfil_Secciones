@@ -76,7 +76,7 @@ def test_secciones_y_perfiles_antes_despues_son_imagenes_reales(tmp_path):
 def test_interfaz_sin_suavizado_ni_ubicacion_esquematica():
     txt=(Path(__file__).resolve().parents[1]/'main.py').read_text()
     tree=ast.parse(txt)
-    assert 'VERSION_INTERFAZ = "10.7"' in txt
+    assert 'VERSION_INTERFAZ = "10.9"' in txt
     assert 'ft.DropdownOption(key="suavizada"' not in txt
     assert 'Suavizado (%)' not in txt
     assert 'guardar_sumideros_png(' not in txt

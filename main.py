@@ -1,4 +1,4 @@
-"""Perfil Vial V10.7 | cotas extremas BV-EJE-BV y sumideros antes de rasante.
+"""Perfil Vial V10.9 | cartera de cotas visible y exportación segura de redes.
 
 Conserva el motor topográfico original, Flet 1.0.4 y las exportaciones.
 """
@@ -8,6 +8,8 @@ import csv
 import io
 import tempfile
 import re
+import logging
+import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -37,13 +39,15 @@ from app.alcantarillado import (
 from app.formularios import (
     crear_tramos_desde_pozos, crear_sumideros_desde_filas, crear_interferencias_desde_filas,
 )
+from app.flujo_red import generar_resultados_red, es_png_valido
+from app.vista_cartera import vistas_de_cotas
 from app.db import (
     inicializar_db, guardar_proyecto, listar_proyectos, listar_calculos,
     obtener_calculo, eliminar_proyecto, extraer_calculo, resumen_comparacion,
 )
 
 
-VERSION_INTERFAZ = "10.7"  # Indicador visible: comprueba que se instaló la actualización.
+VERSION_INTERFAZ = "10.9"  # Indicador visible: comprueba que se instaló la actualización.
 
 RAIZ = Path(__file__).resolve().parent
 SALIDA = RAIZ / "salida"
@@ -334,6 +338,7 @@ def main(page: ft.Page):
             await visor_grafica.reset()
 
     titulo_vista = ft.Text("Selecciona una gráfica", size=17, weight=ft.FontWeight.BOLD, color=AZUL)
+    aviso_grafica = ft.Text("", color=GRIS, selectable=True)
     lista_seleccion = ft.Column(controls=[], spacing=3)
     contador_seleccion = ft.Text("0 gráficas seleccionadas", color=GRIS)
     tipo_grafica = ft.Dropdown(
@@ -397,6 +402,15 @@ def main(page: ft.Page):
     campos_tramos = []
     lista_tramos = ft.Column(controls=[], spacing=10)
     red_aviso = ft.Text("Introduce el LOMO exterior de conexión en cada pozo y el DIÁMETRO EXTERIOR (pulg) de cada tramo; la batea se calculará automáticamente.", color=GRIS)
+    red_aviso_pie = ft.Text("Completa los datos y pulsa CALCULAR. Los errores también aparecerán aquí.", color=GRIS, selectable=True)
+    boton_calcular_red = ft.Button("CALCULAR RED, PERFIL LONGITUDINAL Y CARTERA")
+
+    def estado_red(mensaje: str, error: bool = False):
+        """Informa tanto junto al título como junto al botón de cálculo."""
+        red_aviso.value = mensaje
+        red_aviso_pie.value = mensaje
+        red_aviso.color = "#A52626" if error else VERDE
+        red_aviso_pie.color = "#A52626" if error else VERDE
     red_sobreancho = ft.TextField(label="Sobreancho total sobre diámetro (m)", value="0.60", width=300)
     red_cama = ft.TextField(label="Cama de triturado (m)", value="0.10", width=190)
     red_largo = ft.TextField(label="Longitud efectiva tubo (m)", value="5.85", width=210)
@@ -555,10 +569,10 @@ def main(page: ft.Page):
                 datos = _ficha_tramo(i, tramos_anteriores[i] if i < len(tramos_anteriores) else None)
                 campos_tramos.append(datos)
                 lista_tramos.controls.append(datos["vista"])
-            red_aviso.value = f"Formulario: {n} pozos y {n-1} tramos consecutivos. Ingresa lomos exteriores y un diámetro exterior por tramo."
+            estado_red(f"Formulario: {n} pozos y {n-1} tramos consecutivos. Ingresa lomos exteriores y un diámetro exterior por tramo.")
             page.update()
         except ValueError as exc:
-            red_aviso.value = str(exc)
+            estado_red(str(exc), error=True)
             page.update()
 
     def _nuevo_cruce():
@@ -592,13 +606,13 @@ def main(page: ft.Page):
                 _nuevo_cruce()
             page.update()
         except ValueError as exc:
-            red_aviso.value = str(exc); page.update()
+            estado_red(str(exc), error=True); page.update()
 
     def agregar_cruce(e=None):
         if len(filas_cruces) < 100:
             _nuevo_cruce(); cantidad_cruces.value = str(len(filas_cruces))
         else:
-            red_aviso.value = "Máximo 100 interferencias."
+            estado_red("Máximo 100 interferencias.", error=True)
         page.update()
 
     def quitar_cruce(e=None):
@@ -619,6 +633,7 @@ def main(page: ft.Page):
         selector_grafica.options = []
         selector_grafica.value = None
         visor_grafica.visible = False
+        aviso_grafica.value = ""
         selector_datos.options = []
         selector_datos.value = None
         vista_datos.controls.clear()
@@ -660,14 +675,32 @@ def main(page: ft.Page):
             page.update()
             return
         ruta = next((p for p in graficas if p.name == selector_grafica.value), None)
-        if ruta and ruta.is_file():
+        if ruta and es_png_valido(ruta):
             try:
-                imagen.src = ruta.read_bytes()
+                imagen.src = ruta.read_bytes()  # API Flet 1.0.4: src admite bytes
                 visor_grafica.visible = True
                 titulo_vista.value = nombre_legible(ruta, etiquetas_graficas)
+                aviso_grafica.value = f"Archivo verificado: {ruta.name}. Si no aparece en Flet, usa ABRIR CON VISOR DE UBUNTU."
             except OSError as exc:
                 visor_grafica.visible = False
-                aviso.value = f"No se pudo leer la gráfica: {exc}"
+                aviso_grafica.value = f"No se pudo leer la gráfica: {exc}"
+        else:
+            visor_grafica.visible = False
+            aviso_grafica.value = "No se encontró un PNG válido. Vuelve al módulo y calcula los resultados."
+        page.update()
+
+    def abrir_grafica_externa(e=None):
+        """Alternativa al render de Flutter en VirtualBox; no modifica el PNG."""
+        ruta = next((p for p in graficas if p.name == selector_grafica.value), None)
+        if not ruta or not es_png_valido(ruta):
+            aviso_grafica.value = "Primero selecciona una gráfica válida."
+        else:
+            try:
+                subprocess.Popen(["xdg-open", str(ruta)], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+                aviso_grafica.value = f"Abriendo {ruta.name} con el visor de Ubuntu."
+            except (OSError, ValueError) as exc:
+                aviso_grafica.value = f"No se pudo abrir el visor: {exc}. Archivo: {ruta}"
         page.update()
 
     selector_grafica.on_select = mostrar_grafica
@@ -700,22 +733,50 @@ def main(page: ft.Page):
                 contenido = "\n".join(fila[1] for fila in filas[:55])
                 vista_datos.controls.append(ft.Text(contenido, size=12, color=AZUL))
             else:
-                # La vista previa evita saturar la ventana; el archivo exportado está completo.
-                columnas_visibles = columnas[:10]
-                tabla = ft.DataTable(
-                    columns=[ft.DataColumn(ft.Text(c, weight=ft.FontWeight.BOLD))
-                             for c in columnas_visibles],
-                    rows=[ft.DataRow(cells=[ft.DataCell(ft.Text(str(x)[:80]))
-                                            for x in fila[:10]])
-                          for fila in filas[:18]],
-                )
-                vista_datos.controls.append(ft.Row(controls=[tabla], scroll=ft.ScrollMode.AUTO))
+                # En V10.8 se mostraban solo las primeras 10 columnas:
+                # las cotas de la cartera de redes empezaban en la 11.
+                # V10.9 las muestra en tablas agrupadas por extremo del tubo.
+                vistas = vistas_de_cotas(ruta.name, columnas, filas)
+                if vistas:
+                    if ruta.name == 'red_cartera_instalacion.csv':
+                        vista_datos.controls.append(ft.Text(
+                            'COTAS POR TUBO: rasante, lomo, batea, cama de triturado y fondo de excavación.',
+                            color=VERDE, weight=ft.FontWeight.BOLD))
+                        vista_datos.controls.append(ft.Text(
+                            'Estas cotas son TEÓRICAS. Los valores de instalación realmente '
+                            'medidos en campo permanecen vacíos en el CSV/Excel.', color=GRIS, size=12))
+                    else:
+                        vista_datos.controls.append(ft.Text(
+                            'Cotas existentes y de proyecto. Los campos sin cálculo permanecen vacíos.',
+                            color=GRIS, size=12))
+                    for grupo in vistas:
+                        vista_datos.controls.append(ft.Text(grupo.titulo, size=17,
+                            weight=ft.FontWeight.BOLD, color=AZUL))
+                        tabla = ft.DataTable(
+                            columns=[ft.DataColumn(ft.Text(c, weight=ft.FontWeight.BOLD, size=12))
+                                     for c in grupo.encabezados],
+                            rows=[ft.DataRow(cells=[ft.DataCell(ft.Text(str(x), size=12))
+                                                    for x in fila])
+                                  for fila in grupo.filas[:18]],
+                        )
+                        vista_datos.controls.append(ft.Row(controls=[tabla], scroll=ft.ScrollMode.ALWAYS))
+                else:
+                    columnas_visibles = columnas[:10]
+                    tabla = ft.DataTable(
+                        columns=[ft.DataColumn(ft.Text(c, weight=ft.FontWeight.BOLD))
+                                 for c in columnas_visibles],
+                        rows=[ft.DataRow(cells=[ft.DataCell(ft.Text(str(x)[:80]))
+                                                for x in fila[:10]])
+                              for fila in filas[:18]],
+                    )
+                    vista_datos.controls.append(ft.Row(controls=[tabla], scroll=ft.ScrollMode.AUTO))
             vista_datos.controls.append(
                 ft.Text(f"Vista previa: {min(18, len(filas)) if ruta.suffix.lower() == '.csv' else min(55, len(filas))} de {len(filas)} filas. "
-                        "La exportación incluye todos los datos.", color=GRIS, size=12)
+                        "Desliza las tablas horizontalmente; Excel/CSV exporta TODAS las cotas y filas.",
+                        color=GRIS, size=12)
             )
         except Exception as exc:
-            vista_datos.controls.append(ft.Text(f"No se pudo leer {ruta.name}: {exc}"))
+            vista_datos.controls.append(ft.Text(f"No se pudo leer {ruta.name}: {exc}", color='#AF3434'))
         page.update()
 
     selector_datos.on_select = mostrar_documento
@@ -743,7 +804,14 @@ def main(page: ft.Page):
             for p in documentos
         ]
         if documentos:
-            selector_datos.value = documentos[0].name
+            nombres_disponibles = {p.name for p in documentos}
+            # Abrir la cartera con COTAS de forma predeterminada, no el CSV de entrada.
+            if 'red_cartera_instalacion.csv' in nombres_disponibles:
+                selector_datos.value = 'red_cartera_instalacion.csv'
+            elif 'cartera_vial_antes_despues.csv' in nombres_disponibles:
+                selector_datos.value = 'cartera_vial_antes_despues.csv'
+            else:
+                selector_datos.value = documentos[0].name
         mostrar_documento()
         mostrar_grafica()
 
@@ -950,12 +1018,19 @@ def main(page: ft.Page):
 
     async def procesar_redes(e):
         nonlocal csv_entrada, carpeta_resultados
-        red_aviso.value='Calculando tramos y cartera de instalación...'
+        boton_calcular_red.disabled = True
+        estado_red('Calculando tramos, gráficas y cartera...')
         page.update()
         try:
-            parametros=ParametrosZanja(
-                numero(red_sobreancho),numero(red_cama),numero(red_largo),
-                numero(red_base),numero(red_asfalto),numero(red_subbase),numero(red_incremento),numero(red_rajon))
+            if _cantidad(cantidad_pozos, "Pozos", 2, 201) != len(campos_pozos):
+                raise ValueError('Actualizaste el número de pozos. Presiona GENERAR / ACTUALIZAR POZOS antes de calcular.')
+            if _cantidad(cantidad_cruces, "Interferencias", 0, 100) != len(filas_cruces):
+                raise ValueError('Actualizaste el número de interferencias. Presiona GENERAR FILAS antes de calcular.')
+            parametros = ParametrosZanja(
+                numero(red_sobreancho), numero(red_cama), numero(red_largo),
+                numero(red_base), numero(red_asfalto), numero(red_subbase),
+                numero(red_incremento), numero(red_rajon),
+            )
             tramos = crear_tramos_desde_pozos(
                 [{clave: control.value for clave, control in pozo.items() if clave != 'vista'}
                  for pozo in campos_pozos],
@@ -966,46 +1041,48 @@ def main(page: ft.Page):
                 {clave: control.value for clave, control in fila.items() if clave != 'vista'}
                 for fila in filas_cruces
             ])
-
-            def producir():
-                r=calcular_red(tramos,parametros,cruces)
-                RED_SALIDA.mkdir(parents=True,exist_ok=True)
-                # Solo eliminamos los perfiles previos de esta carpeta de redes.
-                for vieja in RED_SALIDA.glob('red_perfil_tramo_*.png'): vieja.unlink()
-                guardar_red_tramos(r,RED_SALIDA/'red_tramos.csv')
-                guardar_red_cartera(r,RED_SALIDA/'red_cartera_instalacion.csv')
-                guardar_red_cantidades(r,RED_SALIDA/'red_cantidades.csv')
-                guardar_interferencias(r,RED_SALIDA/'red_interferencias.csv')
-                guardar_red_resumen(r,RED_SALIDA/'red_resumen.txt')
-                guardar_red_perfil_general(r, RED_SALIDA/'red_perfil_longitudinal.png')
-                for k in range(len(r.tramos)):
-                    guardar_red_png(r,RED_SALIDA/f'red_perfil_tramo_{k+1:03d}.png',k)
-                # Fuente del historial: datos del usuario, no cotas de campo inventadas.
-                with (RED_SALIDA/'entrada_tramos_red.csv').open('w',newline='',encoding='utf-8-sig') as f:
-                    w=csv.writer(f)
-                    w.writerow(['Pozo_salida','Pozo_entrada','Abscisa_salida_m','Abscisa_entrada_m',
-                                'Rasante_salida_m','Rasante_entrada_m','Lomo_salida_exterior_m',
-                                'Batea_salida_exterior_m','Lomo_entrada_exterior_m',
-                                'Batea_entrada_exterior_m','Material','Tipo_red'])
-                    for t in tramos:
-                        a,b=t.inicio,t.fin
-                        w.writerow([a.nombre,b.nombre,a.abscisa_m,b.abscisa_m,a.cota_rasante_m,
-                                    b.cota_rasante_m,a.cota_lomo_exterior_m,a.cota_batea_exterior_m,
-                                    b.cota_lomo_exterior_m,b.cota_batea_exterior_m,t.material,t.red])
-                return r
-            r=await asyncio.to_thread(producir)
-            carpeta_resultados=RED_SALIDA
-            csv_entrada=RED_SALIDA/'entrada_tramos_red.csv'
-            archivo_entrada.value='Datos de tramos de alcantarillado'
-            guardar_boton.disabled=False
-            cargar_resultados(); mostrar_graficas()
-            red_aviso.value=(f"{len(r.tramos)} tramos | "
-                f"{r.cantidades['longitud_m']:.2f} m | "
-                f"{r.cantidades['numero_tubos_por_tramos']} tubos/cortes estimados | "
-                f"advertencias: {len(r.advertencias)}. Lee RED_RESUMEN antes de usar cantidades.")
+            r = await asyncio.to_thread(generar_resultados_red, tramos, parametros, cruces, RED_SALIDA)
+            carpeta_resultados = RED_SALIDA
+            csv_entrada = RED_SALIDA / 'entrada_tramos_red.csv'
+            archivo_entrada.value = 'Datos de tramos de alcantarillado'
+            guardar_boton.disabled = False
+            cargar_resultados()
+            estado_red(f"RED GENERADA: {len(r.tramos)} tramos | "
+                       f"{r.cantidades['longitud_m']:.2f} m | "
+                       f"{r.cantidades['numero_tubos_por_tramos']} tubos/cortes estimados | "
+                       f"{len(r.advertencias)} advertencias. "
+                       "Revisa RED_RESUMEN antes de usar cantidades.")
+            mostrar_graficas()
+        except ValueError as exc:
+            estado_red(f"NO SE GENERÓ LA RED: {exc}", error=True)
         except Exception as exc:
-            red_aviso.value=f'No se generó la red: {exc}'
-        page.update()
+            # Los detalles se conservan en el archivo local para diagnóstico,
+            # además de la explicación que aparece junto al botón.
+            try:
+                SALIDA.mkdir(parents=True, exist_ok=True)
+                logging.basicConfig(filename=str(SALIDA / 'errores_perfil_vial.log'),
+                                    level=logging.ERROR, force=True)
+                logging.exception('Fallo al calcular o presentar alcantarillado')
+            except OSError:
+                pass
+            estado_red(f"NO SE GENERÓ LA RED: {type(exc).__name__}: {exc}. "
+                       "Si continúa, revisa salida/errores_perfil_vial.log.", error=True)
+        finally:
+            boton_calcular_red.disabled = False
+            page.update()
+
+    boton_calcular_red.on_click = procesar_redes
+
+    def abrir_ultima_red(e=None):
+        nonlocal carpeta_resultados
+        perfil = RED_SALIDA / 'red_perfil_longitudinal.png'
+        if not es_png_valido(perfil):
+            estado_red('No existe una gráfica de alcantarillado válida. Calcula primero la red.', error=True)
+            page.update()
+            return
+        carpeta_resultados = RED_SALIDA
+        cargar_resultados()
+        mostrar_graficas()
 
     async def guardar_graficas(e):
         elegidas = [p for p in graficas if marcas[p.name].value and p.is_file()]
@@ -1281,11 +1358,12 @@ def main(page: ft.Page):
                 ft.Text("01  |  VISUALIZADOR DE GRÁFICAS", size=21,
                         weight=ft.FontWeight.BOLD, color=AZUL),
                 ft.Text("Elige una para visualizarla. Marca varias si deseas exportarlas.", color=GRIS),
-                resumen, selector_grafica, titulo_vista,
+                resumen, selector_grafica, titulo_vista, aviso_grafica,
                 ft.Row(controls=[
                     ft.Button("＋ AMPLIAR", on_click=acercar_grafica),
                     ft.Button("－ ALEJAR", on_click=alejar_grafica),
                     ft.Button("RESTABLECER", on_click=restablecer_grafica),
+                    ft.Button("ABRIR CON VISOR DE UBUNTU", on_click=abrir_grafica_externa),
                     ft.Text("Arrastra para mover la imagen ampliada; también puedes usar el gesto de zoom.",
                             color=GRIS, size=12),
                 ], wrap=True),
@@ -1439,7 +1517,9 @@ def main(page: ft.Page):
                                  red_asfalto, red_subbase, red_rajon, red_incremento], wrap=True),
                 ft.Text("Los espesores indicados son valores de proyecto, NO límites normativos.",
                         color=GRIS, size=12),
-                ft.Button("CALCULAR RED, PERFIL LONGITUDINAL Y CARTERA", on_click=procesar_redes),
+                boton_calcular_red,
+                red_aviso_pie,
+                ft.Button("ABRIR ÚLTIMA GRÁFICA GENERADA", on_click=abrir_ultima_red),
                 ft.Row(controls=[nombre_proyecto, descripcion_proyecto, guardar_boton], wrap=True),
                 aviso_historial,
                 ft.Row(controls=[ft.Button("VER GRÁFICAS", on_click=mostrar_graficas),

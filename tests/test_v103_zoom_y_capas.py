@@ -52,7 +52,7 @@ def test_exporta_seccion_grande_con_capas(tmp_path):
 
 def test_interfaz_tiene_visor_interactivo_y_controles_zoom():
     codigo = (Path(__file__).resolve().parents[1]/'main.py').read_text()
-    assert 'VERSION_INTERFAZ = "10.7"' in codigo
+    assert 'VERSION_INTERFAZ = "10.9"' in codigo
     assert 'ft.InteractiveViewer(' in codigo
     assert 'await visor_grafica.zoom(1.35)' in codigo
     assert 'await visor_grafica.reset()' in codigo
