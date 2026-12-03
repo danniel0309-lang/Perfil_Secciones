@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perfil Vial · Ingeniería Civil</title>
+  <link rel="stylesheet" href="/static/estilos.css?v=13">
+  <script src="/static/app.js?v=13" defer></script>
+</head>
+<body>
+  <dialog id="visor-grande" class="image-dialog" aria-label="Imagen técnica ampliada">
+    <header class="image-dialog-top"><strong id="visor-nombre">Lámina técnica</strong><div class="actions-row zoom-controls"><button type="button" class="secondary" id="zoom-menos">−</button><span id="nivel-zoom">100%</span><button type="button" class="secondary" id="zoom-mas">+</button><button type="button" class="secondary" id="zoom-restablecer">Restablecer</button><button type="button" class="secondary" id="visor-cerrar">Cerrar ×</button></div></header>
+    <div class="image-dialog-scroll"><img id="visor-grande-img" alt="Lámina técnica ampliada"></div>
+  </dialog>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="mark">PV<span>_</span></div>
+        <div><strong>Perfil Vial</strong><small>Perfiles · carteras · construcción</small></div>
+      </div>
+      <div class="top-actions"><span class="badge" id="estado-servidor">Conectando…</span><a href="/docs" target="_blank" rel="noopener" class="docs">API /docs ↗</a></div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <div class="eyebrow">UNIVERSIDAD DISTRITAL · PROGRAMACIÓN II · VERSIÓN WEB V13</div>
+        <h1>Del levantamiento<br><em>al resultado.</em></h1>
+        <p>Procesa perfiles viales y redes de alcantarillado desde tu navegador. Los cálculos se ejecutan en Python con FastAPI, NumPy, SciPy y Matplotlib; el historial se guarda en SQLite.</p>
+        <div class="hero-tags"><span>01 / Topografía</span><span>02 / Alcantarillado</span><span>03 / Memorias Word</span><span>04 / Carteras Excel</span><span>05 / Láminas PDF</span></div>
+      </div>
+      <div class="hero-art" aria-hidden="true"><span class="gridline"></span><span class="line line1"></span><span class="line line2"></span><span class="axis">K0+000 ───────── K0+400</span><span class="pin pin1"></span><span class="pin pin2"></span></div>
+    </section>
+
+    <div class="keybar" id="keybar"><label for="clave">Clave de acceso <small>(solo si el servidor la exige)</small></label><input id="clave" type="password" autocomplete="off" placeholder="Clave de demostración"><button type="button" id="guardar-clave">Aplicar</button></div>
+    <nav class="tabs" aria-label="Módulos">
+      <button type="button" data-tab="via" class="active">01 · Diseño vial</button>
+      <button type="button" data-tab="red">02 · Alcantarillado</button>
+      <button type="button" data-tab="historial">03 · Historial y CRUD</button>
+    </nav>
+
+    <main>
+      <section class="vista active" id="vista-via">
+        <div class="workspace">
+          <section class="panel form-panel">
+            <div class="panel-heading"><div><p class="overline">MÓDULO 01</p><h2>Diseño vial</h2></div><span class="counter">CSV → CALCULAR</span></div>
+            <p class="description">Importa las cotas de campo. Introduce los semianchos reales desde el eje hasta cada borde; no se deducen de las columnas del CSV.</p>
+            <form id="form-via">
+              <label>Nombre del proyecto<input name="nombre" required maxlength="100" value="Prediseño vial" placeholder="Nombre descriptivo"></label>
+              <label class="upload">CSV topográfico <span>Archivo de levantamiento (máx. 2 MB)</span><input name="archivo" id="archivo-via" type="file" accept=".csv,text/csv"></label>
+              <button type="button" class="secondary full" id="ejemplo-via">Usar CSV de ejemplo académico</button><button type="button" class="secondary full" id="limpiar-via">Limpiar campos del formulario</button>
+              <div class="divider"><span>Parámetros de proyecto</span></div>
+              <div class="fields">
+                <label>Semiancho izquierdo <small>m · obligatorio</small><input name="ancho_izq_m" type="number" step="any" min="0.01" required placeholder="Ej. 3.0"></label>
+                <label>Semiancho derecho <small>m · obligatorio</small><input name="ancho_der_m" type="number" step="any" min="0.01" required placeholder="Ej. 3.0"></label>
+                <label>Pendiente transversal <small>%</small><input name="bombeo_pct" type="number" step="any" min="0" max="30" value="2" required></label>
+                <label>Intervalo de interpolación <small>m · automático a partir de la separación entre cotas tomadas si se deja vacío</small><input name="paso_m" type="number" step="any" min="0.01" placeholder="Automático (V10.9)"></label>
+                <label>Asfalto <small>m</small><input name="asfalto_m" type="number" step="any" min="0" value="0.08" required></label>
+                <label>Base granular <small>m</small><input name="base_m" type="number" step="any" min="0" value="0.80" required></label>
+                <label>Subbase <small>m</small><input name="subbase_m" type="number" step="any" min="0" value="0" required></label>
+                <label>Rajón <small>m</small><input name="rajon_m" type="number" step="any" min="0" value="0" required></label>
+              </div>
+              <label>Sentido de pendiente transversal<select name="tipo_pendiente"><option value="dos_aguas">Dos aguas</option><option value="derecha">Hacia la derecha</option><option value="izquierda">Hacia la izquierda</option></select></label>
+              <div class="fields">
+                <label>Incremento suministro <small>% · no equivale a Proctor</small><input name="incremento_suministro_pct" type="number" step="any" min="0" max="100" value="0"></label>
+                <label>Control pendiente mínima <small>% · alerta geométrica</small><input name="pendiente_minima_pct" type="number" step="any" min="0" max="30" value="0"></label>
+              </div>
+              <div class="divider"><span>Sumideros e inspección vial</span></div>
+              <p class="description">Añade cada sumidero con su nombre, abscisa, costado y <strong>cota medida de rejilla</strong>. El eje no tiene por qué ser siempre el punto más alto.</p>
+              <div class="fields"><label>Número de sumideros<input id="cantidad-sumideros" type="number" min="0" max="100" value="0" step="1"></label><button class="secondary" id="ajustar-sumideros" type="button">Generar filas</button></div><div id="sumideros" class="repeaters" aria-label="Sumideros declarados"></div>
+              <button class="secondary full" type="button" id="anadir-sumidero">+ Añadir sumidero</button>
+              <button type="submit" class="primary full">Calcular vía y generar memoria →</button><div class="notice estado-calculo" aria-live="polite">Completa los parámetros y calcula.</div>
+            </form>
+          </section>
+          <section class="panel result-panel"><div class="panel-heading"><div><p class="overline">RESULTADOS REALES DEL MOTOR PYTHON</p><h2>Perfil y cartera</h2></div></div><div class="resultado" id="resultado-via"><div class="empty"><span class="empty-icon">⌁</span><h3>Preparado para calcular</h3><p>Carga el archivo CSV, introduce ambos semianchos y ejecuta el modelo.</p></div></div></section>
+        </div>
+      </section>
+
+      <section class="vista" id="vista-red">
+        <div class="workspace">
+          <section class="panel form-panel">
+            <div class="panel-heading"><div><p class="overline">MÓDULO 02</p><h2>Alcantarillado</h2></div><span class="counter">POZOS → TUBERÍAS</span></div>
+            <p class="description">Una sola ficha por pozo de inspección. En un pozo intermedio se registran por separado las cotas de <b>ENTRADA y SALIDA</b>. Introduce el diámetro exterior por tramo; la batea exterior se calcula automáticamente.</p>
+            <form id="form-red"><label>Nombre de la red<input name="nombre" required maxlength="100" value="Red de alcantarillado"></label>
+              <label>Número de pozos<input id="cantidad-pozos" type="number" min="2" max="201" step="1" value="2"></label>
+              <div class="actions-row"><button class="secondary" type="button" id="ajustar-pozos">Generar / actualizar pozos</button><button class="secondary" type="button" id="anadir-tramo">+ Añadir un pozo y un tramo</button><button class="secondary" type="button" id="quitar-pozo">Quitar último pozo</button><button class="secondary" type="button" id="limpiar-red">Limpiar celdas</button><button class="secondary" type="button" id="ejemplo-red">Ejemplo ilustrativo de 3 pozos</button></div>
+              <div id="contador-red" class="notice" aria-live="polite"></div>
+              <div class="divider"><span>01 · Datos de los pozos</span></div><div id="pozos"></div>
+              <div class="divider"><span>02 · Diámetro, material y tipo de red por tramo</span></div><div id="tramos"></div>
+              <div class="divider"><span>Parámetros de zanja</span></div>
+              <div class="fields" id="params-red">
+                <label>Sobreancho total <small>m</small><input name="sobreancho_total_m" value="0.60" type="number" step="any" min="0"></label>
+                <label>Cama de triturado <small>m</small><input name="cama_triturado_m" value="0.10" type="number" step="any" min="0"></label>
+                <label>Longitud efectiva de tubo <small>m</small><input name="longitud_efectiva_tubo_m" value="5.85" type="number" step="any" min="0.01"></label>
+                <label>Asfalto <small>m</small><input name="asfalto_m" value="0.08" type="number" step="any" min="0"></label>
+                <label>Base <small>m</small><input name="base_m" value="0.80" type="number" step="any" min="0"></label>
+                <label>Subbase <small>m</small><input name="subbase_m" value="0" type="number" step="any" min="0"></label>
+                <label>Rajón <small>m</small><input name="rajon_m" value="0" type="number" step="any" min="0"></label>
+                <label>Incremento suministro <small>%</small><input name="incremento_suministro_pct" value="0" type="number" step="any" min="0" max="100"></label>
+              </div>
+              <div class="divider"><span>Cruces con otras redes</span></div>
+              <p class="description">Registra el número de tramo, servicio, cota de lomo y diámetro exterior. El programa evalúa la separación <em>vertical</em>; no verifica la ubicación en planta.</p>
+              <div class="fields"><label>Número de interferencias<input id="cantidad-interferencias" type="number" min="0" max="100" value="0" step="1"></label><button class="secondary" id="ajustar-interferencias" type="button">Generar filas</button></div><div id="interferencias" class="repeaters" aria-label="Interferencias declaradas"></div>
+              <button class="secondary full" type="button" id="anadir-cruce">+ Añadir cruce de red</button>
+              <button type="submit" class="primary full">Calcular red, perfil y carteras →</button><div class="notice estado-calculo" aria-live="polite">Completa las cotas y calcula.</div>
+            </form>
+          </section>
+          <section class="panel result-panel"><div class="panel-heading"><div><p class="overline">LÁMINAS, CARTERAS Y COTAS EXTERIORES</p><h2>Perfil de red</h2></div></div><div class="resultado" id="resultado-red"><div class="empty"><span class="empty-icon">⌀</span><h3>Red sin calcular</h3><p>Añade tramos con pozos y cotas reales, o carga el ejemplo académico de tres pozos.</p></div></div></section>
+        </div>
+      </section>
+
+      <section class="vista" id="vista-historial">
+        <section class="panel history-panel"><div class="panel-heading"><div><p class="overline">API REST · SQLITE</p><h2>Historial de cálculos</h2></div><button class="secondary" type="button" id="refrescar">Actualizar lista</button></div>
+          <p class="description">Los cálculos quedan almacenados en SQLite. Puedes abrirlos, ajustar parámetros con PUT y eliminarlos con DELETE. Este historial web es independiente del historial de Flet.</p>
+          <div class="history-filters"><label>Buscar por nombre<input id="buscar-nombre" placeholder="Escribe parte del nombre"></label><label>Tipo<select id="buscar-tipo"><option value="">Todos</option><option value="via">Vías</option><option value="red">Redes</option></select></label><button class="primary" type="button" id="buscar">Buscar</button></div>
+          <details class="advanced"><summary>Comparar dos cálculos guardados</summary><div class="history-filters"><label>Proyecto A<select id="comparar-a"></select></label><label>Proyecto B<select id="comparar-b"></select></label><button type="button" class="secondary" id="comparar-calculos">Comparar</button></div><div id="comparacion-resultado" class="table-scroll"></div></details><div id="historial-lista" class="history-list"><div class="empty">Sin consultas todavía.</div></div>
+        </section>
+      </section>
+    </main>
+    <div class="toast" id="mensaje" aria-live="polite"></div>
+    <footer>PERFIL VIAL WEB <span>·</span> Modelo académico de prediseño, no certificado para construcción <span>·</span> <a href="/docs" target="_blank" rel="noopener">Documentación FastAPI</a></footer>
+  </div>
+</body>
+</html>
