@@ -1,8 +1,11 @@
 # Perfil Vial Web V13 · FastAPI (versión completa)
 
 Complemento del proyecto de Programación II de la Universidad Distrital. 
-Incluye **el código completo de Perfil Vial** en esta carpeta y NO necesita
-reemplazar la versión Flet previamente instalada en otro directorio.
+La versión web se integra en el repositorio principal y conserva la aplicación de escritorio Flet y el núcleo CLI.
+
+**Demostración pública:** [https://perfil-vial.onrender.com](https://perfil-vial.onrender.com) · [API REST /docs](https://perfil-vial.onrender.com/docs).
+
+**Documentación general, autores y galería:** [README.md](README.md).
 
 ## ¿Qué integra la página?
 
@@ -43,20 +46,17 @@ La base SQLite web se crea en `datos/perfil_web.db`, separada de la de Flet.
 
 ## 1. Instalación limpia en Ubuntu (Python 3.11)
 
-Descarga el ZIP completo, guárdalo en **Descargas de Ubuntu** y ejecuta:
+Desde una terminal de Ubuntu, clonar el repositorio si aún no se dispone de él:
 
 ```bash
-cd ~/Descargas
-python3 -m zipfile -e Perfil_Vial_Web_V13_Completo.zip .
-cd Perfil_Vial_Web_V13_Completo
+git clone https://github.com/danniel0309-lang/Perfil_Secciones.git
+cd Perfil_Secciones
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements_web.txt
 ```
 
-**En tu computador con Perfil Vial V10.9 ya instalado:** puedes utilizar la
-versión completa en esta carpeta nueva sin modificar el proyecto anterior.
-No hay que copiar bases de datos ni salidas anteriores.
+Si ya se dispone del repositorio con V13 y de `.venv`, basta con activar el entorno e instalar las dependencias web. No copiar bases de datos ni salidas de usuario.
 
 ## 2. Iniciar la aplicación web
 
@@ -115,7 +115,7 @@ sintética; **comprueba la generación real del Word en Ubuntu** descargando
 No compartas el token de GitHub ni lo escribas en el código:
 
 ```bash
-cd ~/Descargas/Perfil_Vial_Web_V13_Completo
+cd ~/Descargas/Perfil_Secciones-main
 source .venv/bin/activate
 export WEB_ACCESS_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(20))')"
 echo "Clave para introducir en la interfaz: $WEB_ACCESS_KEY"
@@ -135,8 +135,24 @@ creada en Ubuntu. La URL dejará de funcionar cuando el túnel o Ubuntu
 se detengan. Una clave simple de demostración **no es un sistema multiusuario**
 ni sustituye HTTPS, control de permisos y auditoría en un despliegue real.
 
-Para un enlace permanente se requiere un proveedor web y almacenamiento
-persistente. No uses una base SQLite en disco efímero sin copia de seguridad.
+### 5.1. Alojamiento en Render (entrega web)
+
+La versión V13 se encuentra desplegada como servicio web `perfil-vial` en el plan gratuito de Render, desde la rama `main` del repositorio. No requiere que Ubuntu, FastAPI local o ngrok estén ejecutándose.
+
+| Parámetro | Configuración aplicada |
+|---|---|
+| Runtime | Python |
+| `PYTHON_VERSION` | `3.11.9` |
+| `MPLBACKEND` | `Agg` |
+| Build command | `pip install -r requirements_web_cloud.txt` |
+| Start command | `python -m uvicorn web_app.api:app --host 0.0.0.0 --port $PORT` |
+| `WEB_ACCESS_KEY` | Vacía, para demostración pública |
+| URL | https://perfil-vial.onrender.com |
+| Plan / región | Free / Virginia |
+
+Render confirmó el estado `live` del commit `9c44ca6` y una respuesta HTTP 200 el 3 de diciembre de 2026. La instalación de dependencias fue exitosa. El plan gratuito puede suspender el servicio por inactividad y perder datos del disco efímero; al volver a recibir una visita se reactiva. La base de demostración es independiente del computador local y compartida entre visitantes. No cargar datos privados, no confiar en el historial como almacenamiento permanente y descargar los resultados necesarios.
+
+Ngrok queda documentado como alternativa de clase para publicar temporalmente un servidor local, no como requisito para usar Render.
 
 ## 6. Fundamentos, separación de responsabilidades y API REST
 
@@ -195,7 +211,7 @@ levantamiento.
   la base **no** se comparte con Flet.
 - Los archivos de trabajo se generan en directorios temporales; el servidor
   solo entrega nombres permitidos de archivos del ZIP.
-- Activa `WEB_ACCESS_KEY` antes de publicar por ngrok.
+- Activa `WEB_ACCESS_KEY` antes de publicar por ngrok si utilizas datos privados; la demostración de Render se configuró sin clave y debe utilizar solo datos de ejemplo. Una clave compartida no constituye aislamiento multiusuario.
 - No subas `.venv/`, bases `.db`, claves ni salidas de usuario a GitHub.
 - Las gráficas representadas son del modelo real calculado por Python.
 - Si necesitas mostrar documentos auténticos, los ejemplos de `examples/`
@@ -203,12 +219,9 @@ levantamiento.
 
 ## 9. Verificación y limitaciones conocidas
 
-Las pruebas de API verifican respuestas HTTP, persistencia, gráficas PNG,
-carteras CSV, PDF generado y archivo Excel. En el entorno de elaboración,
-la memoria Word no se validó con `docxtpl` porque esa biblioteca no estuvo
-instalada; se debe probar en Ubuntu. La apariencia visual final en el navegador
-de tu VirtualBox también debe revisarse. El enlace público de ngrok no se
-puede generar sin que el usuario configure su propia cuenta/túnel.
+Las pruebas de API verifican respuestas HTTP, persistencia, gráficas PNG, carteras CSV, PDF y Excel. El informe [VERIFICACION_V13.md](VERIFICACION_V13.md) documenta 148 pruebas aprobadas y una omitida durante la elaboración en Python 3.13.5. Las pruebas HTTP sustituyen la memoria docxtpl por bytes de prueba: debe comprobarse el Word auténtico en el entorno de entrega. Render instaló docxtpl y las demás dependencias correctamente; esto por sí solo no certifica todas las exportaciones.
+
+El autor comprobó el funcionamiento de la aplicación web alojada y aportó las [capturas de resultados](README.md#galería-de-la-tercera-entrega-fastapi-v13). La ejecución integral final en Ubuntu y la validación específica de todas las exportaciones son comprobaciones separadas.
 
 **Referencias:** presentación del profesor `06-backend-fastapi.zip` (FastAPI,
 HTTP y arquitectura web), documentación de FastAPI, Python, NumPy, SciPy,
